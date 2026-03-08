@@ -1,70 +1,116 @@
-import Database from 'better-sqlite3';
+import fs from 'fs';
 import path from 'path';
 
-const dbPath = path.join(process.cwd(), 'data', 'audiobook.db');
-export const db = new Database(dbPath);
+const dataDir = path.join(process.cwd(), 'data');
+const dbFile = path.join(dataDir, 'db.json');
 
-// 启用外键约束
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
-
-// 初始化表
-export function initDatabase() {
-  // 音频表
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS audios (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      title TEXT NOT NULL,
-      filename TEXT NOT NULL,
-      filepath TEXT NOT NULL,
-      duration INTEGER DEFAULT 0,
-      filesize INTEGER DEFAULT 0,
-      format TEXT,
-      cover_image TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )
-  `);
-
-  // 书单表
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS playlists (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      description TEXT,
-      cover_image TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )
-  `);
-
-  // 书单-音频关联表
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS playlist_audios (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      playlist_id INTEGER NOT NULL,
-      audio_id INTEGER NOT NULL,
-      sort_order INTEGER DEFAULT 0,
-      FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
-      FOREIGN KEY (audio_id) REFERENCES audios(id) ON DELETE CASCADE
-    )
-  `);
-
-  // 播放历史表
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS play_history (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      audio_id INTEGER NOT NULL,
-      current_time INTEGER DEFAULT 0,
-      played_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (audio_id) REFERENCES audios(id) ON DELETE CASCADE
-    )
-  `);
-
-  // 创建索引
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_playlist_audios_playlist ON playlist_audios(playlist_id)`);
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_playlist_audios_audio ON playlist_audios(audio_id)`);
-
-  console.log('✅ 数据库初始化完成');
+// 确保数据目录存在
+if (!fs.existsSync(dataDir)) {
+  fs.mkdirSync(dataDir, { recursive: true });
 }
 
+// 初始化数据库
+interface Database {
+  audios: any[];
+  playlists: any[];
+  playlist_audios: any[];
+  play_history: any[];
+}
+
+let db: Database = {
+  audios: [],
+  playlists: [],
+  playlist_audios: [],
+  play_history: []
+};
+
+// 加载数据
+export function loadDatabase() {
+  if (fs.existsSync(dbFile)) {
+    const data = fs.readFileSync(dbFile, 'utf-8');
+    db = JSON.parse(data);
+    console.log('✅ 数据库加载完成');
+  } else {
+    saveDatabase();
+    console.log('✅ 新数据库已创建');
+  }
+}
+
+// 保存数据
+export function saveDatabase() {
+  fs.writeFileSync(dbFile, JSON.stringify(db, null, 2));
+}
+
+// 获取下一个 ID
+function getNextId(array: any[]): number {
+  if (array.length === 0) return 1;
+  return Math.max(...array.map(item => item.id)) + 1;
+}
+
+// Audio 操作
+export const audioDB = {
+  getAll: () => db.audios.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),
+  getById: (id: number) => db.audios.find(a => a.id === id),
+  create: (data: any) => {
+    const audio = { ...data, id: getNextId(db.audios), created_at: new Date().toISOString() };
+    db.audios.push(audio);
+    saveDatabase();
+    return audio;
+  },
+  delete: (id: number) => {
+    db.audios = db.audios.filter(a => a.id !== id);
+    db.playlist_audios = db.playlist_audios.filter(pa => pa.audio_id !== id);
+    saveDatabase();
+  }
+};
+
+// Playlist 操作
+export const playlistDB = {
+  getAll: () => db.playlists.map(p => ({
+    ...p,
+    audio_count: db.playlist_audios.filter(pa => pa.playlist_id === p.id).length
+  })).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),
+  getById: (id: number) => {
+    const playlist = db.playlists.find(p => p.id === id);
+    if (!playlist) return null;
+    const audios = db.playlist_audios
+      .filter(pa => pa.playlist_id === id)
+      .map(pa => ({ ...db.audios.find(a => a.id === pa.audio_id), sort_order: pa.sort_order }))
+      .filter(a => a.id)
+      .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    return { ...playlist, audios };
+  },
+  create: (data: any) => {
+    const playlist = { ...data, id: getNextId(db.playlists), created_at: new Date().toISOString() };
+    db.playlists.push(playlist);
+    saveDatabase();
+    return playlist;
+  },
+  update: (id: number, data: any) => {
+    const idx = db.playlists.findIndex(p => p.id === id);
+    if (idx === -1) return null;
+    db.playlists[idx] = { ...db.playlists[idx], ...data };
+    saveDatabase();
+    return db.playlists[idx];
+  },
+  delete: (id: number) => {
+    db.playlists = db.playlists.filter(p => p.id !== id);
+    db.playlist_audios = db.playlist_audios.filter(pa => pa.playlist_id !== id);
+    saveDatabase();
+  },
+  addAudio: (playlist_id: number, audio_id: number) => {
+    const existing = db.playlist_audios.find(pa => pa.playlist_id === playlist_id && pa.audio_id === audio_id);
+    if (existing) return false;
+    const maxOrder = Math.max(0, ...db.playlist_audios.filter(pa => pa.playlist_id === playlist_id).map(pa => pa.sort_order));
+    db.playlist_audios.push({ id: getNextId(db.playlist_audios), playlist_id, audio_id, sort_order: maxOrder + 1 });
+    saveDatabase();
+    return true;
+  },
+  removeAudio: (playlist_id: number, audio_id: number) => {
+    db.playlist_audios = db.playlist_audios.filter(pa => !(pa.playlist_id === playlist_id && pa.audio_id === audio_id));
+    saveDatabase();
+  }
+};
+
 // 初始化
-db.exec(`CREATE TABLE IF NOT EXISTS audios (id INTEGER PRIMARY KEY AUTOINCREMENT)`);
+loadDatabase();

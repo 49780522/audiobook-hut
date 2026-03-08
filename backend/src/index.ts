@@ -2,26 +2,21 @@ import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
-import { initDatabase } from './db';
+import { loadDatabase } from './db';
 import audioRoutes from './routes/audios';
 import playlistRoutes from './routes/playlists';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-// 确保数据目录存在
-const dataDir = path.join(process.cwd(), 'data');
+// 确保目录存在
 const uploadsDir = path.join(process.cwd(), '..', 'uploads');
-
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
-}
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
 // 初始化数据库
-initDatabase();
+loadDatabase();
 
 // 中间件
 app.use(cors());

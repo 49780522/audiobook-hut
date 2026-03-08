@@ -1,0 +1,80 @@
+{
+  "folders": [
+    {
+      "name": "听书小屋 - 完整项目",
+      "path": "."
+    },
+    {
+      "name": "📦 后端 (Backend)",
+      "path": "./backend"
+    },
+    {
+      "name": "🎨 前端 (Frontend)",
+      "path": "./frontend"
+    },
+    {
+      "name": "📚 文档 (Docs)",
+      "path": "./docs"
+    }
+  ],
+  "settings": {
+    "typescript.tsdk": "frontend/node_modules/typescript/lib",
+    "editor.formatOnSave": true,
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "files.exclude": {
+      "**/node_modules": true,
+      "**/dist": true,
+      "**/.git": true
+    },
+    "search.exclude": {
+      "**/node_modules": true,
+      "**/dist": true
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "esbenp.prettier-vscode",
+      "dbaeumer.vscode-eslint",
+      "bradlc.vscode-tailwindcss",
+      "ms-vscode.vscode-typescript-next",
+      "formulahendry.auto-rename-tag"
+    ]
+  },
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "调试后端",
+        "type": "node",
+        "request": "launch",
+        "cwd": "${workspaceFolder:📦 后端 (Backend)}",
+        "runtimeExecutable": "npm",
+        "runtimeArgs": ["run", "dev"],
+        "console": "integratedTerminal"
+      }
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "启动后端",
+        "type": "shell",
+        "command": "npm run dev",
+        "options": {
+          "cwd": "${workspaceFolder:📦 后端 (Backend)}"
+        },
+        "group": "build"
+      },
+      {
+        "label": "启动前端",
+        "type": "shell",
+        "command": "npm run dev",
+        "options": {
+          "cwd": "${workspaceFolder:🎨 前端 (Frontend)}"
+        },
+        "group": "build"
+      }
+    ]
+  }
+}
